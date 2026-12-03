@@ -64,7 +64,7 @@ from .spurs import reference_spurs
 from .tuning import TuningCurve, TuningFamily, fit_linear_vco, fit_tuning
 from .uncertainty import margin_uncertainty
 
-__version__ = "0.9.0"
+__version__ = "0.9.1"
 
 __all__ = [
     "loop_filter_impedance", "second_order_impedance",
