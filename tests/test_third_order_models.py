@@ -40,11 +40,11 @@ from fracpll import (LinearVCO, margin_uncertainty, mash_sequence,
 REF = "design value, fracpll test suite 2026-11-10"
 FR = 50e6
 T = 1.0 / FR
-# README example 12: the filter of example 1 plus R3 = 10 kOhm, C3 = 10 pF
+# docs example 12: the filter of example 1 plus R3 = 10 kOhm, C3 = 10 pF
 SLOW = dict(icp=100e-6, kvco_hz_per_v=20e6, n_div=40.0, f_ref_hz=FR,
             c_shunt=100e-12, branches=[(4.7e3, 1.5e-9)], r3=10e3,
             c3=10e-12)
-# README examples 5 and 8 (fast: the averaged model refuses it) plus a
+# docs examples 5 and 8 (fast: the averaged model refuses it) plus a
 # section R3 = 10 kOhm, C3 = 0.2 pF
 FAST = dict(icp=0.5e-3, kvco_hz_per_v=400e6, n_div=10, f_ref_hz=FR,
             c_shunt=2e-12, branches=[(20e3, 200e-12)], r3=10e3,

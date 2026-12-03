@@ -112,7 +112,7 @@ def test_refusals():
     zf = lambda w: loop_filter_impedance(w, d["c_shunt"], d["branches"])
     with pytest.raises(ValueError, match="-3 dB bandwidth"):
         closed_loop_response(zfilter=zf, f_ref_hz=FR, **LOOP)
-    # what `stability` refuses is refused (README example 5's fast loop)
+    # what `stability` refuses is refused (docs example 5's fast loop)
     fast = lambda w: loop_filter_impedance(w, 2e-12, [(20e3, 200e-12)])
     with pytest.raises(ValueError, match="exceeds f_ref/10"):
         closed_loop_response(0.5e-3, 400e6, 10, fast, FR)

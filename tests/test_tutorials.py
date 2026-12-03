@@ -2,6 +2,7 @@
 the README say they print (key numbers checked line by line).  The
 numbers are not anchors of the physics (the tests of each function
 are); this checks that the documented output is the real output."""
+import pathlib
 import os
 import re
 import subprocess
@@ -39,8 +40,10 @@ def test_tutorial_prints_its_documented_output(name):
     got = out.strip().splitlines()
     want = _documented(path)
     assert got == want
-    # and the README shows the same block
-    readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+    # and the documentation (README and docs/) shows the same block
+    readme = "".join(pathlib.Path(p).read_text(encoding="utf-8") for p in [
+        pathlib.Path(ROOT) / "README.md",
+        *sorted((pathlib.Path(ROOT) / "docs").glob("*.md"))])
     assert "\n".join(want) in readme
 
 

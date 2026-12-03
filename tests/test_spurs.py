@@ -42,7 +42,7 @@ from fracpll import (LinearVCO, loop_filter_impedance, pfd_static_offset,
 
 FR = 50e6
 T = 1.0 / FR
-# README example 4's loop: Icp 200 uA, Kvco 400 MHz/V, N 100
+# docs example 4's loop: Icp 200 uA, Kvco 400 MHz/V, N 100
 LOOP = dict(icp=200e-6, kvco_hz_per_v=400e6, n_div=100,
             c_shunt=50e-12, branches=[(4.7e3, 1.5e-9)])
 
@@ -341,7 +341,7 @@ def test_small_angle_rule():
 
 
 def test_stability_check_uses_the_pulse_the_phase_moves():
-    """README example 5's loop has 0.18 dB of gain margin.  With UP at
+    """docs example 5's loop has 0.18 dB of gain margin.  With UP at
     0.52 mA and DN at 0.5 mA and a reset delay, the divider edge leads
     and the DN pulse carries the phase error: stable.  With enough
     leakage the reference leads, the UP pulse carries it, and the loop

@@ -106,7 +106,7 @@ def _same(new, old):
 
 FR = 50e6
 CASES = [
-    # README example 1 (slow) and examples 5/8 (fast)
+    # docs example 1 (slow) and examples 5/8 (fast)
     dict(icp=100e-6, kvco_hz_per_v=20e6, n_div=40.0, f_ref_hz=FR,
          c_shunt=100e-12, branches=[(4.7e3, 1.5e-9)]),
     dict(icp=0.5e-3, kvco_hz_per_v=400e6, n_div=10, f_ref_hz=FR,

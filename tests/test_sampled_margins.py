@@ -27,7 +27,7 @@ from fracpll._network import FilterModes
 FR = 50e6
 SLOW = dict(icp=100e-6, kvco_hz_per_v=20e6, n_div=40.0, f_ref_hz=FR,
             c_shunt=100e-12, branches=[(4.7e3, 1.5e-9)])
-# README example 5: the averaged model refuses it (crossover > f_ref/10)
+# docs example 5: the averaged model refuses it (crossover > f_ref/10)
 FAST = dict(icp=0.5e-3, kvco_hz_per_v=400e6, n_div=10, f_ref_hz=FR,
             c_shunt=2e-12, branches=[(20e3, 200e-12)])
 

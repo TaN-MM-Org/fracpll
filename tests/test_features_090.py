@@ -45,7 +45,7 @@ from fracpll.plan import _loglog_sensitivities
 FR = 50e6
 SLOW = dict(icp=100e-6, kvco_hz_per_v=20e6, n_div=40.0, f_ref_hz=FR,
             c_shunt=100e-12, branches=[(4.7e3, 1.5e-9)])
-# README example 15's loop: crosses over at 7.7 MHz, above f_ref/10
+# docs example 15's loop: crosses over at 7.7 MHz, above f_ref/10
 FAST = dict(icp=1e-3, kvco_hz_per_v=400e6, n_div=10, f_ref_hz=FR,
             c_shunt=8.2e-12, branches=[(1.3e3, 110e-12)])
 REF = "synthetic data, fracpll test suite"
@@ -132,7 +132,7 @@ def test_against_the_per_cycle_simulation():
 
 
 def test_closed_loop_refusals():
-    # README example 8: 0.18 dB of gain margin, |H| largest at f_ref/2
+    # docs example 8: 0.18 dB of gain margin, |H| largest at f_ref/2
     ex8 = dict(icp=0.5e-3, kvco_hz_per_v=400e6, n_div=10, f_ref_hz=FR,
                c_shunt=2e-12, branches=[(20e3, 200e-12)])
     with pytest.raises(ValueError, match="largest at f_ref/2"):

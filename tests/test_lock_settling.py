@@ -1,7 +1,7 @@
 """Lock-transient settling time (0.4.0 fix) and the transient itself.
 
 Before 0.4.0 `t_settle` was rounded up to the next output sample (the
-README example reported 31.8 us = two samples of 15.9 us).  It is now
+docs example reported 31.8 us = two samples of 15.9 us).  It is now
 found on the integrator's continuous solution.  Anchors:
 
 * in its small-signal limit (linear tuning curve, start on the lock
