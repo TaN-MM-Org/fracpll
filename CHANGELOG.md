@@ -5,6 +5,29 @@ form, an exact identity, two independent code paths, or seeded
 simulation against an exact formula; the release notes on GitHub
 carry the full anchor lists.
 
+## 0.10.0 (2026-12-06)
+
+### Added
+
+- `fourth_order_impedance` and `design_loop_filter(...,
+  t4_over_t3=..., c4_over_c1=...)`: the fourth-order passive filter
+  (a second low-pass section R4-C4), in the averaged model.
+- `loop_filter_noise`: the thermal noise of the loop-filter resistors
+  at the oscillator input, in total and resistor by resistor;
+  `filter_phase_noise` turns it into phase noise and
+  `synthesizer_psd(..., s_filter=...)` puts it in the loop.
+- `optimize_bandwidth`: the loop bandwidth with the least RMS jitter,
+  with the filter designed at each bandwidth and its resistor noise
+  counted.
+- Example 21.
+
+### Fixed
+
+- `stability` (and so `design_loop_filter`) refused a loop whose
+  crossover fell on a grid point of its scan, with "f(a) and f(b) must
+  have different signs" (in a scan of 20042 bandwidths, one was
+  refused). That end of the bracket is now the crossover.
+
 ## 0.9.1 (2026-12-03)
 
 Documentation only: no code, results or printed output changed.

@@ -12,10 +12,12 @@ your noise measurements, your pump current, your filter parts) and
 answers the questions every design has to answer:
 
 - Is the loop stable, and with how much safety margin?
-- Which filter parts (second or third order) give the loop bandwidth
-  and phase margin I want?
-- How much noise does the output have, and how much timing jitter
-  does that give?
+- Which filter parts (second, third or fourth order) give the loop
+  bandwidth and phase margin I want, and which bandwidth gives the
+  least jitter?
+- How much noise does the output have, including the thermal noise of
+  the filter's own resistors, and how much timing jitter does that
+  give?
 - Will the loop lock from a cold start, how fast, and how large a
   steady timing offset does leakage leave once it is locked?
 - What unwanted tones (spurs) does the fractional divider create?
