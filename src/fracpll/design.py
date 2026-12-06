@@ -80,7 +80,10 @@ from typing import Any
 
 from scipy.optimize import brentq
 
-from .filters import loop_filter_impedance, third_order_impedance
+import numpy as np
+
+from .filters import (fourth_order_impedance, loop_filter_impedance,
+                      third_order_impedance)
 from .loop import stability
 from .sampled import sampled_margins
 
@@ -92,7 +95,9 @@ _EPS = 2.220446049250313e-16        # the spacing of floats near 1
 def design_loop_filter(f_c_hz: float, phase_margin_deg: float,
                        icp: float, kvco_hz_per_v: float, n_div: float,
                        f_ref_hz: float, t3_over_t1: float | None = None,
-                       c3_over_c1: float | None = None) -> dict[str, Any]:
+                       c3_over_c1: float | None = None,
+                       t4_over_t3: float | None = None,
+                       c4_over_c1: float | None = None) -> dict[str, Any]:
     """Second-order passive filter for a target bandwidth and margin.
 
     f_c_hz : the loop bandwidth (unity-gain crossover) to design for
@@ -111,6 +116,12 @@ def design_loop_filter(f_c_hz: float, phase_margin_deg: float,
         docstring): the section's time constant T3 = t3_over_t1 T1 and
         C3 = c3_over_c1 C1.  Leave both out for the second-order filter,
         computed as before 0.9.0.
+    t4_over_t3, c4_over_c1 : give both as well (since 0.10.0) for the
+        fourth-order filter with a second section R4-C4
+        (`fourth_order_impedance`): its pole T4 = t4_over_t3 T3 and
+        C4 = c4_over_c1 C1. The result then has r4, c4 and t4_s, and
+        `per_cycle` is None (the per-cycle model takes filters up to
+        the third order).
 
     Returns a dict with
         c_shunt, branches : the filter, ready for `loop_filter_impedance`,
@@ -163,6 +174,16 @@ def design_loop_filter(f_c_hz: float, phase_margin_deg: float,
     if (t3_over_t1 is None) != (c3_over_c1 is None):
         raise ValueError("give both t3_over_t1 and c3_over_c1 for the "
                          "third-order filter, or neither")
+    if (t4_over_t3 is None) != (c4_over_c1 is None):
+        raise ValueError("give both t4_over_t3 and c4_over_c1 for the "
+                         "fourth-order filter, or neither")
+    if t4_over_t3 is not None:
+        if t3_over_t1 is None:
+            raise ValueError("the fourth-order filter needs t3_over_t1 "
+                             "and c3_over_c1 as well")
+        return _design_fourth_order(fc, pm, icp, kv, nd, f_ref,
+                                    float(t3_over_t1), float(c3_over_c1),
+                                    float(t4_over_t3), float(c4_over_c1))
     if t3_over_t1 is not None:
         return _design_third_order(fc, pm, icp, kv, nd, f_ref,
                                    float(t3_over_t1), float(c3_over_c1))
@@ -248,3 +269,106 @@ def _design_third_order(fc, pm, icp, kv, nd, f_ref, r, c):
                           ("f_crossover_hz", "phase_margin_deg",
                            "gain_margin_db", "f_phase_crossover_hz",
                            "stable")}}
+
+
+def _design_fourth_order(fc, pm, icp, kv, nd, f_ref, r3, c3r, r4, c4r):
+    """The fourth-order filter (new in 0.10.0): the poles T1, T3 =
+    r3 T1, T4 = r4 T3 and the zero T2 from the margin and a phase peak
+    at f_c, as for the third order; |L| = 1 gives A0 and so A1, A2, A3
+    of `fourth_order_impedance`; then the parts. With C3 = c3 C1,
+    C4 = c4 C1, C2 = A0 - C1 (1 + c3 + c4), R2 = T2 / C2 and
+    R3 R4 = A3 / (C1 C3 C4 T2), the A1 equation
+
+        A1 = T2 (C1 + C3 + C4) + R3 (C1 + C2)(C3 + C4)
+             + R4 C4 (C1 + C2 + C3)
+
+    is a quadratic in R3 for each C1, and the A2 equation
+
+        A2 = T2 [C1 R3 (C3 + C4) + C4 R4 (C1 + C3)]
+             + C3 C4 R3 R4 (C1 + C2)
+
+    is solved for C1 by bracketing on a fine grid and Brent's method.
+    Every solution with positive parts gives the same transimpedance;
+    the one with the largest C1 is returned. (Derived here from the
+    polynomial, not taken from a published procedure; the tests read
+    the filter back with `fourth_order_impedance` and `stability`.)"""
+    for name, v in (("t3_over_t1", r3), ("c3_over_c1", c3r),
+                    ("t4_over_t3", r4), ("c4_over_c1", c4r)):
+        if not (math.isfinite(v) and v > 0.0):
+            raise ValueError(f"{name} must be finite and positive, got "
+                             f"{v!r}")
+    wc = 2.0 * math.pi * fc
+    phi = math.radians(pm)
+    ratios = (1.0, r3, r3 * r4)
+
+    def lead(x):
+        return phi + sum(math.atan(q * x) for q in ratios)
+
+    def slope(x):
+        return 0.5 * math.sin(2.0 * lead(x)) - sum(
+            q * x / (1.0 + (q * x) ** 2) for q in ratios)
+
+    x_max = brentq(lambda x: lead(x) - 0.5 * math.pi, 0.0,
+                   1.0 / math.tan(0.5 * phi) + 1.0, xtol=1e-300,
+                   rtol=4 * _EPS)
+    x = brentq(slope, 0.0, x_max, xtol=1e-300, rtol=4 * _EPS, maxiter=500)
+    y = math.tan(lead(x))
+    t1, t3, t4, t2 = x / wc, r3 * x / wc, r3 * r4 * x / wc, y / wc
+    a0 = (icp * kv / (nd * wc * wc)) * math.sqrt(
+        (1.0 + y * y) / math.prod(1.0 + (q * x) ** 2 for q in ratios))
+    a1 = a0 * (t1 + t3 + t4)
+    a2 = a0 * (t1 * t3 + t1 * t4 + t3 * t4)
+    a3 = a0 * t1 * t3 * t4
+    c1_max = a0 / (1.0 + c3r + c4r)
+
+    def parts(c1, which):
+        c3, c4 = c3r * c1, c4r * c1
+        c2 = a0 - c1 * (1.0 + c3r + c4r)
+        if not c2 > 0.0:
+            return None
+        k = a3 / (c1 * c3 * c4 * t2)            # R3 R4
+        qa = (c1 + c2) * (c3 + c4)
+        qb = -(a1 - t2 * (c1 + c3 + c4))
+        qc = k * c4 * (c1 + c2 + c3)
+        disc = qb * qb - 4.0 * qa * qc
+        if disc < 0.0 or qb >= 0.0:
+            return None
+        sq = math.sqrt(disc)
+        big = (-qb + sq) / (2.0 * qa)
+        rr3 = big if which == 0 else qc / (qa * big)
+        if not rr3 > 0.0:
+            return None
+        rr4 = k / rr3
+        resid = (t2 * (c1 * rr3 * (c3 + c4) + c4 * rr4 * (c1 + c3))
+                 + c3 * c4 * rr3 * rr4 * (c1 + c2)) / a2 - 1.0
+        return resid, (c1, t2 / c2, c2, rr3, c3, rr4, c4)
+
+    found = []
+    grid = c1_max * np.linspace(1e-6, 1.0 - 1e-9, 4001)
+    for which in (0, 1):
+        prev = None
+        for c1 in grid:
+            pr = parts(float(c1), which)
+            if pr is not None and prev is not None \
+                    and np.sign(pr[0]) != np.sign(prev[1]):
+                root = brentq(lambda c: (parts(c, which) or (np.nan,))[0],
+                              prev[0], float(c1), xtol=1e-300,
+                              rtol=4 * _EPS, maxiter=500)
+                sol = parts(root, which)
+                if sol is not None and all(v > 0 for v in sol[1]):
+                    found.append(sol[1])
+            prev = (float(c1), pr[0]) if pr is not None else None
+    if not found:
+        raise ValueError(
+            f"no fourth-order filter with C3 = {c3r:g} C1 and C4 = "
+            f"{c4r:g} C1 has these poles (T3 = {r3:g} T1, T4 = {r4:g} T3) "
+            f"at {fc:.4g} Hz and {pm:g} degrees: the parts would not all "
+            "be positive. Choose smaller ratios")
+    c1, r2, c2, rr3, c3, rr4, c4 = max(found, key=lambda v: v[0])
+    zf = lambda w: fourth_order_impedance(w, c1, r2, c2, rr3, c3, rr4,
+                                          c4)  # noqa: E731
+    avg = stability(icp, kv, nd, zf, f_ref)
+    return {"c_shunt": c1, "branches": [(r2, c2)], "r3": rr3, "c3": c3,
+            "r4": rr4, "c4": c4, "c1": c1, "r2": r2, "c2": c2,
+            "t1_s": t1, "t2_s": t2, "t3_s": t3, "t4_s": t4,
+            "averaged": avg, "per_cycle": None}

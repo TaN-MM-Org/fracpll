@@ -44,7 +44,8 @@ from .loop import error_transfer, lowpass_transfer
 _trapezoid = getattr(np, "trapezoid", None) or np.trapz
 
 __all__ = ["NoiseSpec", "white_floor", "synthesizer_psd", "rms_jitter",
-           "dbc_to_psd", "psd_to_dbc", "closed_loop_lines"]
+           "dbc_to_psd", "psd_to_dbc", "closed_loop_lines",
+           "filter_phase_noise"]
 
 
 def dbc_to_psd(dbc_per_hz: ArrayLike) -> np.ndarray:
@@ -159,10 +160,34 @@ def white_floor(dbc_per_hz: float, reference: str, f_lo_hz: float = 1.0,
                      label="white-floor assumption")
 
 
+def filter_phase_noise(f_hz: ArrayLike, s_v: ArrayLike,
+                       kvco_hz_per_v: float) -> np.ndarray:
+    """Open-loop phase noise that a control-voltage noise s_v (V^2/Hz,
+    one-sided; for example `loop_filter_noise(...)["s_v"]`) gives the
+    oscillator (new in 0.10.0): S_phi = (Kvco / f)^2 s_v, since
+    d phi/dt = 2 pi Kvco v. Pass it to `synthesizer_psd` as `s_filter`:
+    inside the loop it is shaped by |1/(1 + L)|^2, like the oscillator's
+    own noise (the pump is a current source and does not load the
+    filter)."""
+    f = np.atleast_1d(np.asarray(f_hz, dtype=float))
+    sv = np.atleast_1d(np.asarray(s_v, dtype=float))
+    kv = float(kvco_hz_per_v)
+    if not np.all(np.isfinite(f)) or np.any(f <= 0.0):
+        raise ValueError("f_hz must be finite and positive")
+    if sv.shape != f.shape or np.any(sv < 0.0) \
+            or not np.all(np.isfinite(sv)):
+        raise ValueError("s_v must be finite and >= 0 on the same grid")
+    if not (np.isfinite(kv) and kv != 0.0):
+        raise ValueError("kvco_hz_per_v must be finite and nonzero")
+    return (kv / f) ** 2 * sv
+
+
 def synthesizer_psd(f_hz: ArrayLike, lg: ArrayLike, n_div: float,
                     s_vco: ArrayLike | None = None,
                     s_inband: ArrayLike | None = None,
-                    s_dsm: ArrayLike | None = None) -> dict[str, np.ndarray]:
+                    s_dsm: ArrayLike | None = None,
+                    s_filter: ArrayLike | None = None
+                    ) -> dict[str, np.ndarray]:
     """Assemble the output phase-noise PSD from its pieces.
 
     f_hz : offset grid (Hz).
@@ -171,9 +196,12 @@ def synthesizer_psd(f_hz: ArrayLike, lg: ArrayLike, n_div: float,
         floor by N^2; NOT applied to s_dsm).
     s_vco : open-loop oscillator PSD; s_inband : PFD-referred floor;
     s_dsm : oscillator-referred delta-sigma PSD, e.g. `dsm_phase_psd`.
+    s_filter : (since 0.10.0) open-loop phase noise from the loop
+        filter's resistors, `filter_phase_noise`; shaped like s_vco.
         One-sided rad^2/Hz arrays on the grid (None = path absent).
 
-    Returns dict(s_out, s_vco_closed, s_inband_closed, s_dsm_closed).
+    Returns dict(s_out, s_vco_closed, s_inband_closed, s_dsm_closed,
+    and since 0.10.0 s_filter_closed).
     """
     f = np.atleast_1d(np.asarray(f_hz, dtype=float))
     lg = np.asarray(lg, dtype=complex)
@@ -191,16 +219,21 @@ def synthesizer_psd(f_hz: ArrayLike, lg: ArrayLike, n_div: float,
     v = zero if s_vco is None else np.asarray(s_vco, dtype=float)
     ib = zero if s_inband is None else np.asarray(s_inband, dtype=float)
     dq = zero if s_dsm is None else np.asarray(s_dsm, dtype=float)
-    for name, arr in (("s_vco", v), ("s_inband", ib), ("s_dsm", dq)):
+    sf = zero if s_filter is None else np.asarray(s_filter, dtype=float)
+    for name, arr in (("s_vco", v), ("s_inband", ib), ("s_dsm", dq),
+                      ("s_filter", sf)):
         if arr.shape != f.shape or np.any(arr < 0.0) \
                 or not np.all(np.isfinite(arr)):
             raise ValueError(f"{name} must be finite, >= 0, on the "
                              "same grid as f")
     out = {"s_vco_closed": he2 * v,
            "s_inband_closed": hl2 * n2 * ib,
-           "s_dsm_closed": hl2 * dq}
+           "s_dsm_closed": hl2 * dq,
+           "s_filter_closed": he2 * sf}
     out["s_out"] = (out["s_vco_closed"] + out["s_inband_closed"]
                     + out["s_dsm_closed"])
+    if s_filter is not None:
+        out["s_out"] = out["s_out"] + out["s_filter_closed"]
     return out
 
 

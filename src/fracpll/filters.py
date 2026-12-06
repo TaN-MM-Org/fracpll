@@ -51,7 +51,8 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 __all__ = ["loop_filter_impedance", "second_order_impedance",
-           "third_order_impedance"]
+           "third_order_impedance", "fourth_order_impedance",
+           "loop_filter_noise"]
 
 
 def _check_w(w):
@@ -151,3 +152,148 @@ def third_order_impedance(w: ArrayLike, c1: float, r2: float, c2: float,
             raise ValueError(f"{name} must be finite and >= 0")
     z_node = loop_filter_impedance(w, c1, [(r2, c2), (r3, c3)])
     return z_node / (1.0 + 1j * w * float(r3) * float(c3))
+
+
+def fourth_order_impedance(w: ArrayLike, c1: float, r2: float, c2: float,
+                           r3: float, c3: float, r4: float,
+                           c4: float) -> np.ndarray:
+    """Transimpedance of the fourth-order passive loop filter (new in
+    0.10.0): the third-order filter followed by a second low-pass
+    section, R4 in series to C4 to ground, whose voltage drives the
+    oscillator. Returns V(C4) / I(pump) (ohm) at the angular
+    frequencies w (rad/s):
+
+        Z(s) = (1 + s R2 C2) / ( s (A0 + A1 s + A2 s^2 + A3 s^3) ),
+        A0 = C1 + C2 + C3 + C4,
+        A1 = C1 C2 R2 + C1 C3 R3 + C1 C4 R3 + C1 C4 R4 + C2 C3 R2
+             + C2 C3 R3 + C2 C4 R2 + C2 C4 R3 + C2 C4 R4 + C3 C4 R4,
+        A2 = C1 C2 C3 R2 R3 + C1 C2 C4 R2 R3 + C1 C2 C4 R2 R4
+             + C1 C3 C4 R3 R4 + C2 C3 C4 R2 R4 + C2 C3 C4 R3 R4,
+        A3 = C1 C2 C3 C4 R2 R3 R4,
+
+    from nodal analysis (derived with SymPy for this release; the tests
+    hold the code against a separate chain-matrix computation and the
+    R4 -> 0 limit, the third-order filter with C3 + C4). It plugs into
+    the averaged model (`open_loop`, `stability`, `closed_loop_response`,
+    `synthesizer_psd`) as `zfilter`. The per-cycle and edge-by-edge
+    models take filters up to the third order.
+
+    c1 ... c4 : capacitances (F), finite and > 0.
+    r2, r3, r4 : resistances (ohm), finite and >= 0.
+    """
+    w = _check_w(w)
+    for name, v in (("c1", c1), ("c2", c2), ("c3", c3), ("c4", c4)):
+        if not (np.isfinite(float(v)) and float(v) > 0.0):
+            raise ValueError(f"{name} must be finite and positive")
+    for name, v in (("r2", r2), ("r3", r3), ("r4", r4)):
+        if not (np.isfinite(float(v)) and float(v) >= 0.0):
+            raise ValueError(f"{name} must be finite and >= 0")
+    C1, R2, C2, R3, C3, R4, C4 = (float(v) for v in
+                                  (c1, r2, c2, r3, c3, r4, c4))
+    a0 = C1 + C2 + C3 + C4
+    a1 = (C1 * C2 * R2 + C1 * C3 * R3 + C1 * C4 * R3 + C1 * C4 * R4
+          + C2 * C3 * R2 + C2 * C3 * R3 + C2 * C4 * R2 + C2 * C4 * R3
+          + C2 * C4 * R4 + C3 * C4 * R4)
+    a2 = (C1 * C2 * C3 * R2 * R3 + C1 * C2 * C4 * R2 * R3
+          + C1 * C2 * C4 * R2 * R4 + C1 * C3 * C4 * R3 * R4
+          + C2 * C3 * C4 * R2 * R4 + C2 * C3 * C4 * R3 * R4)
+    a3 = C1 * C2 * C3 * C4 * R2 * R3 * R4
+    sj = 1j * w
+    return (1.0 + sj * R2 * C2) / (sj * (a0 + sj * (a1 + sj * (a2 + sj
+                                                               * a3))))
+
+
+_KB = 1.380649e-23                  # J/K, exact (SI 2019)
+
+
+def loop_filter_noise(f_hz: ArrayLike, c_shunt: float,
+                      branches: Sequence = (), r3: float | None = None,
+                      c3: float | None = None, r4: float | None = None,
+                      c4: float | None = None,
+                      temperature_k: float = 300.0) -> dict:
+    """Thermal noise of the loop-filter resistors at the oscillator's
+    control input (new in 0.10.0).
+
+    Each resistor R carries the Johnson-Nyquist noise current 4 k T / R
+    (A^2/Hz, one-sided) in parallel with it; the charge pump is a
+    current source and the oscillator input draws no current, so both
+    are open circuits for the noise. The voltage at the control node is
+    found by nodal analysis at every frequency, resistor by resistor.
+
+    f_hz : offset frequencies (Hz), > 0.
+    c_shunt, branches : the filter at the pump node, as for
+        `loop_filter_impedance` (C1 and the series R-C branches).
+    r3, c3 : an R3-C3 section after it (third order), and r4, c4 a
+        second section after that (fourth order; needs r3, c3).
+    temperature_k : the resistors' temperature (K), > 0.
+
+    Returns a dict:
+        s_v : total one-sided voltage noise at the control input
+            (V^2/Hz) on f_hz;
+        by_resistor : {label: V^2/Hz array}, labels "R2" (one per
+            branch: "R2", "R2b", ...), "R3", "R4"; they add up to s_v.
+
+    Check (in the tests): by Nyquist's theorem the noise voltage of a
+    passive network at one temperature, at a port where nothing else is
+    connected, is 4 k T Re(Z_port), with Z_port the driving-point
+    impedance seen into that port; the sum over resistors agrees with
+    it. For the phase noise it causes, `filter_phase_noise` (in
+    `fracpll.noise`) turns s_v into the oscillator's open-loop phase
+    noise, which the loop then shapes like the oscillator's own.
+    """
+    f = np.atleast_1d(np.asarray(f_hz, dtype=float))
+    if not np.all(np.isfinite(f)) or np.any(f <= 0.0):
+        raise ValueError("f_hz must be finite and positive")
+    t = float(temperature_k)
+    if not (np.isfinite(t) and t > 0.0):
+        raise ValueError("temperature_k must be finite and > 0")
+    c0 = float(c_shunt)
+    if not (np.isfinite(c0) and c0 > 0.0):
+        raise ValueError("c_shunt must be finite and positive")
+    if (r3 is None) != (c3 is None) or (r4 is None) != (c4 is None):
+        raise ValueError("give r3 with c3 and r4 with c4")
+    if r4 is not None and r3 is None:
+        raise ValueError("the R4-C4 section needs the R3-C3 section")
+    # nodes: 0 pump node, one per branch capacitor, then C3, C4
+    caps = [c0]
+    res = []                          # (label, node a, node b, R)
+    for k, (r, c) in enumerate(branches):
+        r, c = float(r), float(c)
+        if not (np.isfinite(r) and r > 0.0 and np.isfinite(c) and c > 0.0):
+            raise ValueError(f"branch {k}: R and C must be finite and > 0")
+        caps.append(c)
+        lab = "R2" if k == 0 else "R2" + "bcdefghij"[k - 1]
+        res.append((lab, 0, len(caps) - 1, r))
+    out = 0
+    for lab, r, c, prev in (("R3", r3, c3, None), ("R4", r4, c4, None)):
+        if r is None:
+            continue
+        r, c = float(r), float(c)
+        if not (np.isfinite(r) and r > 0.0 and np.isfinite(c) and c > 0.0):
+            raise ValueError(f"{lab} and its capacitor must be finite and "
+                             "> 0")
+        caps.append(c)
+        res.append((lab, out, len(caps) - 1, r))
+        out = len(caps) - 1
+    n = len(caps)
+    g = np.zeros((n, n))
+    for _, a, b, r in res:
+        g[a, a] += 1.0 / r
+        g[b, b] += 1.0 / r
+        g[a, b] -= 1.0 / r
+        g[b, a] -= 1.0 / r
+    w = 2.0 * np.pi * f
+    y = g[None, :, :] + 1j * w[:, None, None] * np.diag(caps)[None, :, :]
+    # column `out` of Z = Y^-1 (Y is symmetric): the voltage at every
+    # node per unit current into `out`, so Z[:, out, a] by reciprocity
+    e = np.zeros((f.size, n), dtype=complex)
+    e[:, out] = 1.0
+    zcol = np.linalg.solve(y, e[:, :, None])[:, :, 0]
+    by = {}
+    for lab, a, b, r in res:
+        tr = zcol[:, a] - zcol[:, b]
+        by[lab] = 4.0 * _KB * t / r * np.abs(tr) ** 2
+    s_v = np.zeros(f.size)
+    for v in by.values():
+        s_v = s_v + v
+    return {"s_v": s_v, "by_resistor": by}

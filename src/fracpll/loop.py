@@ -115,6 +115,16 @@ def _refine_crossover(icp, kvco_hz_per_v, n_div, zfilter, a, b):
             2.0 * np.pi * np.exp(x), icp, kvco_hz_per_v, n_div,
             zfilter))[0]))
     xa, xb = float(np.log(a)), float(np.log(b))
+    # the grid decided |L(a)| > 1 >= |L(b)| from one vectorized
+    # evaluation; when the crossing sits on a grid point, a scalar
+    # evaluation can round the other way (since 0.10.0 that end is the
+    # crossing; before, Brent's method refused with "f(a) and f(b) must
+    # have different signs")
+    ga, gb = g(xa), g(xb)
+    if ga <= 0.0:
+        return float(a)
+    if gb >= 0.0:
+        return float(b)
     x = brentq(g, xa, xb, xtol=4e-16 * max(abs(xa), abs(xb), 1.0),
                rtol=4 * np.finfo(float).eps, maxiter=200)
     return float(np.exp(x))

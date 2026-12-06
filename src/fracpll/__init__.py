@@ -43,7 +43,8 @@ read as a margin.
 """
 
 from .design import design_loop_filter
-from .filters import (loop_filter_impedance, second_order_impedance,
+from .filters import (fourth_order_impedance, loop_filter_impedance,
+                      loop_filter_noise, second_order_impedance,
                       third_order_impedance)
 from .lock import lock_transient, static_offset
 from .loop import (closed_loop_response, error_transfer,
@@ -52,7 +53,8 @@ from .eventsim import LinearVCO, SimResult, simulate_pll
 from .mash import (MASH_RANGE, dsm_phase_psd, mash_line_spectrum,
                    mash_period, mash_sequence)
 from .noise import (NoiseSpec, closed_loop_lines, dbc_to_psd,
-                    psd_to_dbc, rms_jitter, synthesizer_psd, white_floor)
+                    filter_phase_noise, psd_to_dbc, rms_jitter,
+                    synthesizer_psd, white_floor)
 from .pfd import pfd_static_offset
 from .sampled import (continuous_closed_loop_poles, pulse_doublet_vector,
                       sampled_closed_loop_response, sampled_loop_map,
@@ -63,12 +65,15 @@ from .readers import read_noise_csv, read_tuning_csv
 from .spurs import reference_spurs
 from .tuning import TuningCurve, TuningFamily, fit_linear_vco, fit_tuning
 from .uncertainty import margin_uncertainty
+from .optimize import optimize_bandwidth
 
-__version__ = "0.9.1"
+__version__ = "0.10.0"
 
 __all__ = [
     "loop_filter_impedance", "second_order_impedance",
-    "third_order_impedance", "design_loop_filter",
+    "third_order_impedance", "fourth_order_impedance",
+    "loop_filter_noise", "filter_phase_noise", "optimize_bandwidth",
+    "design_loop_filter",
     "open_loop", "error_transfer", "lowpass_transfer", "stability",
     "closed_loop_response", "reference_spurs",
     "mash_sequence", "dsm_phase_psd", "MASH_RANGE",
