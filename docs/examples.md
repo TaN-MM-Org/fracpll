@@ -848,3 +848,71 @@ same, and reported this loop as stable with a phase margin of 171.14
 degrees. Since 0.9.0 it follows the phase along its frequency scan,
 from the low end up to the crossover. For the filters of examples 1
 and 12 nothing changes.
+
+## 21. The bandwidth with the least jitter, and the noise of the filter itself
+
+```python
+import numpy as np
+from fracpll import (dbc_to_psd, design_loop_filter, filter_phase_noise,
+                     loop_filter_noise, optimize_bandwidth)
+
+loop = dict(icp=1e-3, kvco_hz_per_v=50e6, n_div=100.0, f_ref_hz=10e6)
+f = np.geomspace(1e3, 1e8, 400)            # jitter from 1 kHz to 100 MHz
+# Illustrative noise, not a measurement: an oscillator at -100 dBc/Hz at
+# 100 kHz falling 20 dB/decade onto a -155 dBc/Hz floor, and an in-band
+# floor of -145 dBc/Hz at the phase detector (-105 dBc/Hz at the output).
+vco = dbc_to_psd(-100 - 20 * np.log10(f / 1e5)) + dbc_to_psd(-155)
+inband = np.full(f.size, dbc_to_psd(-145))
+
+for label, ratios in (("second order", {}),
+                      ("third order ", dict(t3_over_t1=0.3, c3_over_c1=0.1)),
+                      ("fourth order", dict(t3_over_t1=0.3, c3_over_c1=0.1,
+                                            t4_over_t3=0.5, c4_over_c1=0.05))):
+    r = optimize_bandwidth(f, 1e9, phase_margin_deg=50, s_vco=vco,
+                           s_inband=inband, **loop, **ratios)
+    p = r["parts"]
+    area = lambda s: np.sum(0.5 * (s[1:] + s[:-1]) * np.diff(f))
+    share = {k: area(p[k]) / area(p["s_out"])
+             for k in ("s_vco_closed", "s_inband_closed", "s_filter_closed")}
+    print(f"{label}: f_c = {r['f_c_hz'] / 1e3:.0f} kHz, jitter = "
+          f"{r['jitter_s'] * 1e15:.0f} fs; shares: oscillator "
+          f"{share['s_vco_closed']:.2f}, in-band {share['s_inband_closed']:.2f}, "
+          f"filter resistors {share['s_filter_closed']:.2f}")
+
+d = design_loop_filter(178e3, 50, **loop, t3_over_t1=0.3, c3_over_c1=0.1,
+                       t4_over_t3=0.5, c4_over_c1=0.05)
+n = loop_filter_noise([10e3, 1e6], d["c_shunt"], d["branches"], r3=d["r3"],
+                      c3=d["c3"], r4=d["r4"], c4=d["c4"])
+for k, v in n["by_resistor"].items():
+    print(f"{k} = {d[k.lower()] / 1e3:.1f} kOhm: {np.sqrt(v[0]) * 1e9:.1f} nV/rtHz "
+          f"at 10 kHz, {np.sqrt(v[1]) * 1e9:.2f} nV/rtHz at 1 MHz")
+s = filter_phase_noise([10e3], n["s_v"][:1], loop["kvco_hz_per_v"])
+print(f"open-loop phase noise from the filter at 10 kHz: "
+      f"{10 * np.log10(s[0] / 2):.1f} dBc/Hz")
+```
+
+```
+second order: f_c = 178 kHz, jitter = 1195 fs; shares: oscillator 0.49, in-band 0.49, filter resistors 0.01
+third order : f_c = 177 kHz, jitter = 1260 fs; shares: oscillator 0.46, in-band 0.46, filter resistors 0.09
+fourth order: f_c = 176 kHz, jitter = 1553 fs; shares: oscillator 0.30, in-band 0.30, filter resistors 0.39
+R2 = 2.2 kOhm: 5.9 nV/rtHz at 10 kHz, 3.22 nV/rtHz at 1 MHz
+R3 = 37.7 kOhm: 24.9 nV/rtHz at 10 kHz, 14.83 nV/rtHz at 1 MHz
+R4 = 34.6 kOhm: 23.9 nV/rtHz at 10 kHz, 18.14 nV/rtHz at 1 MHz
+open-loop phase noise from the filter at 10 kHz: -78.1 dBc/Hz
+```
+
+New in 0.10.0. `optimize_bandwidth` designs the filter for each trial
+bandwidth (at the phase margin and ratios you give), adds up the
+oscillator noise, the in-band noise and the thermal noise of the
+filter's own resistors (`loop_filter_noise`, turned into phase noise
+by `filter_phase_noise` and shaped by the loop like the oscillator's
+noise), and returns the bandwidth with the least RMS jitter. Here it
+lands where the oscillator noise meets the in-band floor (about
+178 kHz), where the two contribute equally. The extra low-pass
+sections of the third- and fourth-order filters need larger
+resistors, whose noise reaches the oscillator directly: for these
+ratios the fourth-order filter (`fourth_order_impedance`, also new)
+adds 30 % to the jitter, with R3 and R4 each giving about four times
+the noise voltage of R2. Whether the extra suppression of reference
+spurs is worth that is a design choice; this shows its price. The
+noise numbers are illustrative, not a measurement.

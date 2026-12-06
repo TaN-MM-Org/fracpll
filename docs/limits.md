@@ -170,6 +170,21 @@
   `sampled_closed_loop_response` gives the per-cycle closed loop. That
   is the response at the reference edges only, of the linear
   per-cycle model (no pulse-width effect), up to `f_ref/2`.
+- The fourth-order filter (since 0.10.0) is in the averaged model
+  only: its impedance, its design and its resistor noise. The
+  per-cycle and edge-by-edge models, `lock_transient`,
+  `margin_uncertainty` and `reference_spurs` take filters up to the
+  third order. Active (op-amp) loop filters are not modeled.
+- `loop_filter_noise` counts the resistors' thermal noise only:
+  capacitor leakage, the charge pump's own noise current and the
+  oscillator input's noise are not in it (give the pump's noise as
+  part of the in-band floor). The resistors are at one temperature.
+- `optimize_bandwidth` varies the bandwidth only, at the phase margin
+  and ratios you give; it does not choose the ratios or the margin.
+  It searches between the ends of `fc_range_hz` (by default up to just
+  below f_ref/10) and reports `at_limit` when the best is at an end.
+  Its jitter uses the noise you give on your grid; outside that grid
+  nothing is counted.
 - No transistor models, device physics or foundry data ship with the
   package. Your measured tuning curves and noise carry the technology,
   each with a required `reference` field.

@@ -1,6 +1,6 @@
 # How the results are checked
 
-311 automated tests run on every change, on Python 3.9 to 3.14,
+321 automated tests run on every change, on Python 3.9 to 3.14,
 and once more on Python 3.9 with the oldest NumPy (1.22.0) and SciPy
 (1.8.0) the package allows. Each numerical check compares the package
 with something independent of it: an exact formula, a second
@@ -12,6 +12,32 @@ check of the version number and the list of exported names. The lock settling
 time is checked against an exact solution only in the small-signal
 limit (below); for a large start-up transient such as example 3 it
 remains the tanh model's estimate. The main checks:
+
+**New in 0.10.0**
+- The fourth-order transimpedance against a separate ladder
+  computation (impedances and voltage dividers, 1e-12) and its R4 -> 0
+  limit (the third-order filter with C3 + C4).
+- The resistor noise of second-, third- and fourth-order filters and of
+  a two-branch filter equals Nyquist's 4 k T Re(Z_port) with the
+  driving-point impedance built separately (1e-12), at 300 K and
+  77 K; the resistor contributions add up to the total; and for the
+  second-order filter the noise integrated over all frequencies is
+  k T (1/C1 - 1/(C1 + C2)), equipartition with the total charge held
+  (1e-3).
+- `filter_phase_noise` is (Kvco/f)^2 s_v, and `synthesizer_psd` shapes it
+  with |1/(1 + L)|^2 and leaves every earlier result unchanged.
+- The fourth-order design reads back its bandwidth (1e-9) and phase
+  margin (1e-7), puts the phase peak at the bandwidth, and the poles
+  of the built filter (roots of its own polynomial) are the designed
+  ones (1e-6); impossible ratios are refused.
+- `optimize_bandwidth` finds a jitter at most that of a 301-point
+  brute-force scan around it, at the crossing of the oscillator noise
+  and the in-band floor; it reports `at_limit` when the best is at an
+  end of the range.
+- A crossover that falls on a grid point of the scan in `stability`
+  is found (0.9.1 refused one bandwidth in about 20000 of a scan,
+  188030.15 Hz in the test).
+
 
 **Averaged model**
 

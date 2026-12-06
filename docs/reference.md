@@ -16,6 +16,14 @@
   control voltage per unit of pump current, for the averaged model
   (example 12). The other models take the same section as `r3` and
   `c3` (example 15).
+- `fourth_order_impedance(w, c1, r2, c2, r3, c3, r4, c4)` (new in
+  0.10.0): the fourth-order filter (a second section R4-C4), for the
+  averaged model; its polynomial form is in the docstring.
+- `loop_filter_noise(f_hz, c_shunt, branches, r3=None, c3=None,
+  r4=None, c4=None, temperature_k=300)` (new in 0.10.0): the thermal
+  noise of the filter's resistors at the oscillator input (V^2/Hz),
+  in total and resistor by resistor, by nodal analysis; it equals
+  Nyquist's 4 k T Re(Z) of the port (checked in the tests).
 - `closed_loop_response(icp, kvco_hz_per_v, n_div, zfilter, f_ref_hz)`:
   the -3 dB bandwidth and the peaking of the closed loop `L/(1+L)`
   (example 13); `sampled_closed_loop_response` gives the same for the
@@ -27,7 +35,17 @@
   n_div, f_ref_hz)`: the second-order filter for a target loop
   bandwidth and phase margin, read back in the averaged and per-cycle
   models (example 11); with `t3_over_t1` and `c3_over_c1`, the
-  third-order filter (example 17).
+  third-order filter (example 17); with `t4_over_t3` and `c4_over_c1`
+  as well, the fourth-order filter (since 0.10.0; averaged model only,
+  `per_cycle` is then None).
+- `optimize_bandwidth(f_hz, f0_hz, icp, kvco_hz_per_v, n_div, f_ref_hz,
+  phase_margin_deg, s_vco=..., s_inband=..., s_dsm=...,
+  fc_range_hz=None, resistor_noise=True, ...)` (new in 0.10.0): the
+  loop bandwidth with the least RMS jitter, with the filter designed at
+  each trial bandwidth and its resistor noise included; returns the
+  bandwidth, the jitter, `at_limit` (True when the best is at an end of
+  the searched range), the design, the noise parts and the whole scan
+  (example 21).
 
 **Delta-sigma divider**
 
@@ -46,7 +64,10 @@
 
 - `NoiseSpec`, `white_floor`: your measured noise, each with a
   required `reference` saying where it came from.
-- `synthesizer_psd`: the output noise from the three sources.
+- `synthesizer_psd`: the output noise from the three sources, and
+  since 0.10.0 a fourth, `s_filter`, the loop-filter resistor noise
+  from `filter_phase_noise(f_hz, s_v, kvco_hz_per_v)` (`(Kvco/f)^2 s_v`),
+  shaped like the oscillator's noise.
 - `closed_loop_lines`: divider tones as output spurs.
 - `reference_spurs(f_ref_hz, icp, kvco_hz_per_v, n_div, c_shunt,
   branches, ...)`: the spurs at the reference frequency and its
